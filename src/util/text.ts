@@ -1,4 +1,5 @@
 import type { WAMessage } from "@whiskeysockets/baileys"
+import { toNumber } from "./message"
 
 type MessageContent = NonNullable<WAMessage["message"]>
 
@@ -40,6 +41,8 @@ export interface MediaInfo {
   readonly mime: string
   readonly fileName?: string
   readonly caption?: string
+  /** Declared size in bytes, when WhatsApp provides it. */
+  readonly size?: number
 }
 
 /** Detects an attached media message and its metadata. */
@@ -52,19 +55,30 @@ export function extractMedia(message: WAMessage): MediaInfo | undefined {
       kind: "image",
       mime: content.imageMessage.mimetype ?? "image/jpeg",
       caption: content.imageMessage.caption ?? undefined,
+      size: toNumber(content.imageMessage.fileLength),
     }
   }
   if (content.stickerMessage) {
-    return { kind: "sticker", mime: content.stickerMessage.mimetype ?? "image/webp" }
+    return {
+      kind: "sticker",
+      mime: content.stickerMessage.mimetype ?? "image/webp",
+      size: toNumber(content.stickerMessage.fileLength),
+    }
   }
   if (content.audioMessage) {
-    return { kind: "audio", mime: content.audioMessage.mimetype ?? "audio/ogg" }
+    return {
+      kind: "audio",
+      mime: content.audioMessage.mimetype ?? "audio/ogg",
+      size: toNumber(content.audioMessage.fileLength),
+    }
   }
-  if (content.videoMessage) {
+  const video = content.videoMessage ?? content.ptvMessage
+  if (video) {
     return {
       kind: "video",
-      mime: content.videoMessage.mimetype ?? "video/mp4",
-      caption: content.videoMessage.caption ?? undefined,
+      mime: video.mimetype ?? "video/mp4",
+      caption: video.caption ?? undefined,
+      size: toNumber(video.fileLength),
     }
   }
   if (content.documentMessage) {
@@ -73,6 +87,7 @@ export function extractMedia(message: WAMessage): MediaInfo | undefined {
       mime: content.documentMessage.mimetype ?? "application/octet-stream",
       fileName: content.documentMessage.fileName ?? undefined,
       caption: content.documentMessage.caption ?? undefined,
+      size: toNumber(content.documentMessage.fileLength),
     }
   }
   return undefined

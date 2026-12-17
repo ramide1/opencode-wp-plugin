@@ -57,6 +57,12 @@ describe("extractMedia", () => {
     expect(document?.fileName).toBe("cv.pdf")
 
     expect(extractMedia({ message: { stickerMessage: {} } } as never)?.kind).toBe("sticker")
+
+    const videoNote = extractMedia({ message: { ptvMessage: { mimetype: "video/mp4" } } } as never)
+    expect(videoNote?.kind).toBe("video")
+
+    const sized = extractMedia({ message: { documentMessage: { fileLength: { toString: () => "2048" } } } } as never)
+    expect(sized?.size).toBe(2048)
   })
 
   test("unwraps containers", () => {

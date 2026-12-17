@@ -95,7 +95,9 @@ export function createPermissionRelay(deps: PermissionRelayDeps): PermissionRela
     },
     pending: () => pending,
     reply: async (decision) => {
-      const next = pending[0]
+      // Take the request out of the list before awaiting: two quick replies
+      // must not answer the same permission twice.
+      const next = pending.shift()
       if (!next) {
         await deps.send("No hay permisos pendientes.")
         return
@@ -107,9 +109,9 @@ export function createPermissionRelay(deps: PermissionRelayDeps): PermissionRela
           decision,
         })
         debugLog("perm.reply", { requestID: next.requestID, decision })
-        remove(next.requestID)
         await deps.send(`✅ Permiso respondido: ${DECISION_LABEL[decision]}.`)
       } catch (error) {
+        pending.unshift(next)
         await deps.send(`⚠️ No se pudo responder el permiso: ${error instanceof Error ? error.message : String(error)}`)
       }
     },

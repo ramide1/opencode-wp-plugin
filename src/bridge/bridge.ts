@@ -15,7 +15,7 @@ import {
   unsupportedMessage,
 } from "./media"
 import { createPermissionRelay } from "./permissions"
-import { collectAssistantText } from "./responder"
+import { collectAssistantText, sliceTurn } from "./responder"
 import { createSessionStore } from "./session-store"
 
 export interface ConnectionLike {
@@ -44,6 +44,11 @@ interface PromptFile {
   readonly name?: string
   readonly description?: string
 }
+
+/** How long to wait for a queued prompt to be admitted before falling back. */
+const ADMISSION_TIMEOUT_MS = 10 * 60 * 1000
+
+const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms))
 
 export function createBridge(deps: BridgeDeps): Bridge {
   const store = createSessionStore(deps.ctx.storage)
@@ -100,34 +105,43 @@ export function createBridge(deps: BridgeDeps): Bridge {
     return model?.capabilities.input
   }
 
-  const executeTurn = async (sessionID: string, text: string, files?: readonly PromptFile[]): Promise<void> => {
-    const before = await deps.ctx.session.context({ sessionID }).catch(() => [])
-    const lastID = before.at(-1)?.id
-    debugLog("turn.start", { sessionID, lastID: lastID ?? null, files: files?.length ?? 0, chars: text.length })
+  /**
+   * Waits until a queued prompt message exists in the session context, so
+   * `session.wait` cannot return for a different turn: it "returns at once
+   * when idle".
+   */
+  const waitForAdmission = async (sessionID: string, messageID: string): Promise<boolean> => {
+    const deadline = Date.now() + ADMISSION_TIMEOUT_MS
+    let delay = 1000
+    while (Date.now() < deadline && !deps.signal.aborted) {
+      const messages = await deps.ctx.session.context({ sessionID }).catch(() => [])
+      if (messages.some((message) => message.id === messageID)) return true
+      await sleep(delay)
+      delay = Math.min(delay + 1000, 5000)
+    }
+    return false
+  }
 
+  const executeTurn = async (sessionID: string, text: string, files?: readonly PromptFile[]): Promise<void> => {
     if (deps.config.ack) await reply("⏳ Trabajando…")
     const startedAt = Date.now()
-    await deps.ctx.session.prompt({ sessionID, text, files, delivery: "queue" })
+    const inbox = await deps.ctx.session.prompt({ sessionID, text, files, delivery: "queue" })
+    debugLog("turn.prompted", { sessionID, messageID: inbox.id, files: files?.length ?? 0, chars: text.length })
+
+    const admitted = await waitForAdmission(sessionID, inbox.id)
+    if (deps.signal.aborted) return
     await deps.ctx.session.wait({ sessionID })
-    debugLog("turn.waited", { sessionID, elapsedMs: Date.now() - startedAt })
+    debugLog("turn.waited", { sessionID, elapsedMs: Date.now() - startedAt, admitted })
 
     const after = await deps.ctx.session.context({ sessionID })
-    const index = lastID ? after.findIndex((message) => message.id === lastID) : -1
+    const turn = admitted ? sliceTurn(after, inbox.id) : undefined
     const fresh =
-      index >= 0
-        ? after.slice(index + 1)
-        : after.filter(
-            (message) => ((message as { time?: { created?: number } }).time?.created ?? 0) >= startedAt,
-          )
+      turn ??
+      after.filter(
+        (message) => ((message as { time?: { created?: number } }).time?.created ?? 0) >= startedAt,
+      )
     const output = collectAssistantText(fresh)
-    debugLog("turn.ready", {
-      sessionID,
-      lastIDFound: index >= 0,
-      contextBefore: before.length,
-      contextAfter: after.length,
-      fresh: fresh.length,
-      outputChars: output.length,
-    })
+    debugLog("turn.ready", { sessionID, admitted, fresh: fresh.length, outputChars: output.length })
 
     if (!output) {
       await reply("(el turno terminó sin respuesta de texto)")
@@ -150,6 +164,12 @@ export function createBridge(deps: BridgeDeps): Bridge {
     const inputs = await modelInputs(sessionID)
     if (!supportsMedia(inputs, media)) {
       await reply(unsupportedMessage(media, inputs))
+      return
+    }
+
+    // Reject oversized media before downloading it into memory.
+    if (media.size !== undefined && media.size > MAX_ATTACHMENT_BYTES) {
+      await reply(`⚠️ El archivo pesa ${(media.size / 1024 / 1024).toFixed(1)} MB y el límite es 20 MB.`)
       return
     }
 

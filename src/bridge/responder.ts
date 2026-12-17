@@ -10,6 +10,24 @@ interface MessageLike {
   readonly error?: { readonly message?: string }
 }
 
+interface IdMessage {
+  readonly id: string
+  readonly type: string
+}
+
+/**
+ * Messages produced by the turn started by `promptID`: everything after that
+ * user message, up to the next user/synthetic message. Returns undefined when
+ * the prompt message is not in the context (yet).
+ */
+export function sliceTurn<T extends IdMessage>(messages: readonly T[], promptID: string): T[] | undefined {
+  const index = messages.findIndex((message) => message.id === promptID)
+  if (index < 0) return undefined
+  const rest = messages.slice(index + 1)
+  const nextUser = rest.findIndex((message) => message.type === "user" || message.type === "synthetic")
+  return nextUser >= 0 ? rest.slice(0, nextUser) : rest
+}
+
 /** Joins the assistant text produced in a turn and summarizes tools when there is no text. */
 export function collectAssistantText(messages: readonly MessageLike[]): string {
   const parts: string[] = []

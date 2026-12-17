@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 import { parseCommand } from "../src/bridge/commands"
-import { collectAssistantText } from "../src/bridge/responder"
+import { collectAssistantText, sliceTurn } from "../src/bridge/responder"
 
 describe("parseCommand", () => {
   test("parses a bare command", () => {
@@ -24,6 +24,29 @@ describe("parseCommand", () => {
     expect(parseCommand("hola")).toBeUndefined()
     expect(parseCommand("/")).toBeUndefined()
     expect(parseCommand(" /seco ndo")).toEqual({ name: "seco", args: ["ndo"], raw: "ndo" })
+  })
+})
+
+describe("sliceTurn", () => {
+  const messages = [
+    { id: "m1", type: "user" },
+    { id: "m2", type: "assistant" },
+    { id: "m3", type: "assistant" },
+    { id: "m4", type: "user" },
+    { id: "m5", type: "assistant" },
+  ]
+
+  test("returns only the turn started by the prompt", () => {
+    expect(sliceTurn(messages, "m1")?.map((message) => message.id)).toEqual(["m2", "m3"])
+    expect(sliceTurn(messages, "m4")?.map((message) => message.id)).toEqual(["m5"])
+  })
+
+  test("returns undefined when the prompt is not in the context", () => {
+    expect(sliceTurn(messages, "nope")).toBeUndefined()
+  })
+
+  test("keeps everything when no later user message exists", () => {
+    expect(sliceTurn(messages.slice(3), "m4")?.map((message) => message.id)).toEqual(["m5"])
   })
 })
 

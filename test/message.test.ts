@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import { messageTimeMs } from "../src/util/message"
+import { messageTimeMs, toNumber } from "../src/util/message"
 
 describe("messageTimeMs", () => {
   test("reads numeric seconds", () => {
@@ -19,5 +19,20 @@ describe("messageTimeMs", () => {
     expect(messageTimeMs({ messageTimestamp: null })).toBeUndefined()
     expect(messageTimeMs({ messageTimestamp: {} })).toBeUndefined()
     expect(messageTimeMs({ messageTimestamp: "no-es-fecha" })).toBeUndefined()
+  })
+})
+
+describe("toNumber", () => {
+  test("converts numbers, strings and Long-like values", () => {
+    expect(toNumber(10)).toBe(10)
+    expect(toNumber("10")).toBe(10)
+    expect(toNumber({ toString: () => "10" })).toBe(10)
+  })
+
+  test("returns undefined for missing or invalid values", () => {
+    expect(toNumber(null)).toBeUndefined()
+    expect(toNumber(undefined)).toBeUndefined()
+    expect(toNumber({})).toBeUndefined()
+    expect(toNumber("x")).toBeUndefined()
   })
 })
