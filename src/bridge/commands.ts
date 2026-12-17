@@ -1,3 +1,4 @@
+import { basename } from "node:path"
 import type { Plugin } from "@opencode/plugin"
 import type { WhatsAppConfig } from "../config"
 import { messages } from "../i18n"
@@ -87,12 +88,9 @@ async function switchAgent(deps: CommandDeps, agentID: string): Promise<void> {
 
 async function listSessions(deps: CommandDeps, search?: string): Promise<void> {
   const text = messages(deps.config.language)
-  const page = await deps.ctx.session.list({
-    directory: deps.ctx.location.directory,
-    limit: 15,
-    order: "desc",
-    search,
-  })
+  // No directory filter: sessions from every project are listed, since from
+  // WhatsApp the user may want to continue any of them.
+  const page = await deps.ctx.session.list({ limit: 15, order: "desc", search })
   const sessions = [...page.data].sort((a, b) => b.time.updated - a.time.updated)
   await deps.store.setLastSessionList(sessions.map((session) => session.id))
 
@@ -102,13 +100,16 @@ async function listSessions(deps: CommandDeps, search?: string): Promise<void> {
   }
 
   const active = await deps.store.getActiveSessionID()
+  const current = deps.ctx.location.directory
   const lines = sessions.map((session, index) => {
     const title = session.title ?? text.untitled
     const marker = session.id === active ? text.activeMarker : ""
-    return `${index + 1}. ${title} [${shortId(session.id)}] (${formatAge(session.time.updated)}${marker})`
+    const where = session.location.directory === current ? "" : ` · ${basename(session.location.directory)}`
+    return `${index + 1}. ${title} [${shortId(session.id)}] (${formatAge(session.time.updated)}${where}${marker})`
   })
+  const more = page.cursor.next ? `\n${text.moreSessions}` : ""
 
-  await deps.reply(`${text.sessionsHeader}\n${lines.join("\n")}\n\n${text.sessionsHint}`)
+  await deps.reply(`${text.sessionsHeader}\n${lines.join("\n")}${more}\n\n${text.sessionsHint}`)
 }
 
 async function useSession(deps: CommandDeps, argument: string): Promise<void> {
@@ -118,11 +119,7 @@ async function useSession(deps: CommandDeps, argument: string): Promise<void> {
   if (!sessionID) sessionID = ids.find((id) => id.startsWith(argument))
 
   if (!sessionID) {
-    const page = await deps.ctx.session.list({
-      directory: deps.ctx.location.directory,
-      search: argument,
-      limit: 10,
-    })
+    const page = await deps.ctx.session.list({ search: argument, limit: 10 })
     sessionID = page.data[0]?.id
   }
 

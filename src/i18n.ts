@@ -46,6 +46,7 @@ export interface Messages {
   readonly noSessions: string
   readonly sessionsHeader: string
   readonly sessionsHint: string
+  readonly moreSessions: string
   readonly sessionNotFound: (argument: string) => string
   readonly sessionActive: (title: string, id: string) => string
   readonly sessionCreated: (title: string, id: string) => string
@@ -153,6 +154,7 @@ const en: Messages = {
   noSessions: "There are no sessions. Use /new to create one.",
   sessionsHeader: "*Sessions*",
   sessionsHint: "Use /use <n> to pick one.",
+  moreSessions: "… and more: narrow the list with /sessions <search>.",
   sessionNotFound: (argument) => `I couldn't find session "${argument}". Use /sessions to list them.`,
   sessionActive: (title, id) => `✅ Active session: ${title} [${id}]`,
   sessionCreated: (title, id) => `🆕 Session created: ${title} [${id}]`,
@@ -260,6 +262,7 @@ const es: Messages = {
   noSessions: "No hay sesiones. Usá /new para crear una.",
   sessionsHeader: "*Sesiones*",
   sessionsHint: "Usá /use <n> para elegir.",
+  moreSessions: "… y más: acotá la lista con /sessions <búsqueda>.",
   sessionNotFound: (argument) => `No encontré la sesión "${argument}". Usá /sessions para listarlas.`,
   sessionActive: (title, id) => `✅ Sesión activa: ${title} [${id}]`,
   sessionCreated: (title, id) => `🆕 Sesión creada: ${title} [${id}]`,
