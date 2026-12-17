@@ -1,0 +1,32 @@
+# dependencies
+node_modules/
+
+# build output
+dist/
+
+# AI artifacts (not tracked)
+.agents/
+AGENTS.md
+SPEC.md
+SPEC-*.md
+spec/
+tasks/
+skills-lock.json
+
+# opencode local config/plugins
+.opencode/
+
+# WhatsApp auth state and generated QR (never commit)
+auth_info_baileys/
+wa-auth/
+.whatsapp-auth/
+qr.png
+*.qr.png
+
+# env/secrets
+.env
+.env.*
+
+# logs/temp
+*.log
+tmp/

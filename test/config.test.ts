@@ -1,0 +1,39 @@
+import { describe, expect, test } from "bun:test"
+import { parseConfig } from "../src/config"
+
+describe("parseConfig", () => {
+  test("defaults to self mode and sane values", () => {
+    const config = parseConfig({})
+    expect(config.mode).toBe("self")
+    expect(config.ack).toBe(true)
+    expect(config.maxMessageLength).toBe(4000)
+    expect(config.allowedNumbers).toEqual([])
+    expect(config.authDir.endsWith("/auth")).toBe(true)
+  })
+
+  test("validates the mode", () => {
+    expect(parseConfig({ mode: "public" }).mode).toBe("public")
+    expect(parseConfig({ mode: "allowlist" }).mode).toBe("allowlist")
+    expect(parseConfig({ mode: "otro" }).mode).toBe("self")
+  })
+
+  test("ignores an empty authDir", () => {
+    expect(parseConfig({ authDir: "   " }).authDir.endsWith("/auth")).toBe(true)
+    expect(parseConfig({ authDir: "/tmp/x" }).authDir).toBe("/tmp/x")
+  })
+
+  test("validates maxMessageLength", () => {
+    expect(parseConfig({ maxMessageLength: Number.NaN }).maxMessageLength).toBe(4000)
+    expect(parseConfig({ maxMessageLength: -5 }).maxMessageLength).toBe(4000)
+    expect(parseConfig({ maxMessageLength: 1000 }).maxMessageLength).toBe(1000)
+  })
+
+  test("parses model and allowed numbers", () => {
+    const config = parseConfig({
+      allowedNumbers: ["+54 9 11 5555-5555", 42],
+      defaultModel: { providerID: "anthropic", id: "claude" },
+    })
+    expect(config.allowedNumbers).toEqual(["+54 9 11 5555-5555"])
+    expect(config.defaultModel).toEqual({ providerID: "anthropic", id: "claude" })
+  })
+})

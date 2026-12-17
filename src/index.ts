@@ -1,0 +1,52 @@
+import { join } from "node:path"
+import { Plugin } from "@opencode/plugin"
+import type { WAMessage } from "@whiskeysockets/baileys"
+import type { Bridge } from "./bridge/bridge"
+import { createBridge } from "./bridge/bridge"
+import { dataDir, parseConfig } from "./config"
+import { connectWhatsApp } from "./whatsapp/connection"
+import { acquireConnection, releaseConnection } from "./whatsapp/singleton"
+
+export default Plugin.define({
+  id: "whatsapp",
+  async setup(ctx) {
+    const config = parseConfig(ctx.options)
+    const controller = new AbortController()
+
+    const pending: WAMessage[] = []
+    let bridge: Bridge | undefined
+
+    const connection = await acquireConnection(config.authDir, () =>
+      connectWhatsApp({
+        authDir: config.authDir,
+        qrPath: join(dataDir(), "qr.png"),
+        onMessage: (message) => {
+          if (bridge) bridge.handleMessage(message)
+          else pending.push(message)
+        },
+        onStatus: (status) => console.log(`[whatsapp] ${status}`),
+      }),
+    )
+
+    bridge = createBridge({
+      ctx,
+      config,
+      connection,
+      signal: controller.signal,
+    })
+    bridge.start()
+
+    for (const message of pending.splice(0)) bridge.handleMessage(message)
+
+    console.log("[whatsapp] plugin cargado")
+
+    return async () => {
+      controller.abort()
+      try {
+        await bridge?.stop()
+      } finally {
+        await releaseConnection(config.authDir)
+      }
+    }
+  },
+})
