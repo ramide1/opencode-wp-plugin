@@ -1,10 +1,17 @@
 import type { Plugin } from "@opencode/plugin"
 import type { WAMessage } from "@whiskeysockets/baileys"
 import type { WhatsAppConfig } from "../config"
+import { messages } from "../i18n"
 import { chunkText } from "../util/chunk"
 import { debugLog } from "../util/debug"
 import { isAuthorizedSender, type OwnIdentity } from "../util/jid"
-import { extractMedia, extractText, toWhatsAppMarkdown, type MediaInfo } from "../util/text"
+import {
+  extractMedia,
+  extractText,
+  hasUnsupportedContent,
+  toWhatsAppMarkdown,
+  type MediaInfo,
+} from "../util/text"
 import { handleCommand, parseCommand, resolveActiveSession, type CommandDeps } from "./commands"
 import {
   MAX_ATTACHMENT_BYTES,
@@ -51,6 +58,7 @@ const ADMISSION_TIMEOUT_MS = 10 * 60 * 1000
 const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms))
 
 export function createBridge(deps: BridgeDeps): Bridge {
+  const t = messages(deps.config.language)
   const store = createSessionStore(deps.ctx.storage)
   let lastChatJid: string | undefined
   let queue: Promise<void> = Promise.resolve()
@@ -67,7 +75,12 @@ export function createBridge(deps: BridgeDeps): Bridge {
     return undefined
   }
 
-  const relay = createPermissionRelay({ ctx: deps.ctx, signal: deps.signal, send: reply })
+  const relay = createPermissionRelay({
+    ctx: deps.ctx,
+    signal: deps.signal,
+    language: deps.config.language,
+    send: reply,
+  })
 
   const commandDeps: CommandDeps = {
     ctx: deps.ctx,
@@ -81,7 +94,7 @@ export function createBridge(deps: BridgeDeps): Bridge {
     try {
       await task()
     } catch (error) {
-      console.error("[whatsapp] error ejecutando tarea", error)
+      console.error("[whatsapp] error running task", error)
       await reply(`⚠️ Error: ${error instanceof Error ? error.message : String(error)}`)
     }
   }
@@ -114,8 +127,8 @@ export function createBridge(deps: BridgeDeps): Bridge {
     const deadline = Date.now() + ADMISSION_TIMEOUT_MS
     let delay = 1000
     while (Date.now() < deadline && !deps.signal.aborted) {
-      const messages = await deps.ctx.session.context({ sessionID }).catch(() => [])
-      if (messages.some((message) => message.id === messageID)) return true
+      const context = await deps.ctx.session.context({ sessionID }).catch(() => [])
+      if (context.some((message) => message.id === messageID)) return true
       await sleep(delay)
       delay = Math.min(delay + 1000, 5000)
     }
@@ -123,7 +136,7 @@ export function createBridge(deps: BridgeDeps): Bridge {
   }
 
   const executeTurn = async (sessionID: string, text: string, files?: readonly PromptFile[]): Promise<void> => {
-    if (deps.config.ack) await reply("⏳ Trabajando…")
+    if (deps.config.ack) await reply(t.ack)
     const startedAt = Date.now()
     const inbox = await deps.ctx.session.prompt({ sessionID, text, files, delivery: "queue" })
     debugLog("turn.prompted", { sessionID, messageID: inbox.id, files: files?.length ?? 0, chars: text.length })
@@ -140,11 +153,11 @@ export function createBridge(deps: BridgeDeps): Bridge {
       after.filter(
         (message) => ((message as { time?: { created?: number } }).time?.created ?? 0) >= startedAt,
       )
-    const output = collectAssistantText(fresh)
+    const output = collectAssistantText(fresh, deps.config.language)
     debugLog("turn.ready", { sessionID, admitted, fresh: fresh.length, outputChars: output.length })
 
     if (!output) {
-      await reply("(el turno terminó sin respuesta de texto)")
+      await reply(t.turnWithoutText)
       return
     }
 
@@ -163,23 +176,23 @@ export function createBridge(deps: BridgeDeps): Bridge {
 
     const inputs = await modelInputs(sessionID)
     if (!supportsMedia(inputs, media)) {
-      await reply(unsupportedMessage(media, inputs))
+      await reply(unsupportedMessage(media, inputs, deps.config.language))
       return
     }
 
     // Reject oversized media before downloading it into memory.
     if (media.size !== undefined && media.size > MAX_ATTACHMENT_BYTES) {
-      await reply(`⚠️ El archivo pesa ${(media.size / 1024 / 1024).toFixed(1)} MB y el límite es 20 MB.`)
+      await reply(t.fileTooLarge((media.size / 1024 / 1024).toFixed(1)))
       return
     }
 
     const data = await deps.connection.downloadMedia(message)
     if (!data) {
-      await reply("⚠️ No pude descargar el archivo desde WhatsApp. Probá reenviarlo.")
+      await reply(t.downloadFailed)
       return
     }
     if (data.length > MAX_ATTACHMENT_BYTES) {
-      await reply(`⚠️ El archivo pesa ${(data.length / 1024 / 1024).toFixed(1)} MB y el límite es 20 MB.`)
+      await reply(t.fileTooLarge((data.length / 1024 / 1024).toFixed(1)))
       return
     }
 
@@ -188,9 +201,9 @@ export function createBridge(deps: BridgeDeps): Bridge {
       uri: toDataUrl(media.mime, data),
       source: { type: "inline" },
       name: attachmentName(media, id),
-      description: `Archivo recibido por WhatsApp (${media.kind}, ${media.mime})`,
+      description: t.attachmentDescription(media.kind, media.mime),
     }
-    await executeTurn(sessionID, caption?.trim() || defaultInstruction(media), [file])
+    await executeTurn(sessionID, caption?.trim() || defaultInstruction(media, deps.config.language), [file])
   }
 
   const handleMessage = (message: WAMessage): void => {
@@ -210,7 +223,9 @@ export function createBridge(deps: BridgeDeps): Bridge {
     const text = extractText(message)
     const media = extractMedia(message)
     if (!text && !media) {
-      void reply("Por ahora solo proceso texto, imágenes, stickers, videos, audios y documentos.")
+      // Reactions, deletes, votes and other control traffic have no content to
+      // process: answering them would spam the chat with "unsupported".
+      if (hasUnsupportedContent(message)) void reply(t.unsupportedMessageType)
       return
     }
 
@@ -235,7 +250,7 @@ export function createBridge(deps: BridgeDeps): Bridge {
       }
       enqueue(async () => {
         const handled = await handleCommand(commandDeps, command)
-        if (!handled) await reply(`Comando desconocido: /${command.name}. Usá /help.`)
+        if (!handled) await reply(t.unknownCommand(command.name))
       })
       return
     }

@@ -13,7 +13,8 @@ export function unwrapMessage(content: MessageContent | null | undefined): Messa
       current.viewOnceMessageV2?.message ??
       current.viewOnceMessageV2Extension?.message ??
       current.documentWithCaptionMessage?.message ??
-      current.editedMessage?.message
+      current.editedMessage?.message ??
+      current.deviceSentMessage?.message
     if (!next) return current
     current = next
   }
@@ -91,6 +92,44 @@ export function extractMedia(message: WAMessage): MediaInfo | undefined {
     }
   }
   return undefined
+}
+
+/**
+ * Whether the message carries real user content that the bridge does not
+ * handle (locations, contacts, polls…). Control traffic such as reactions,
+ * deletes, votes or receipts is not included: it must be ignored silently,
+ * not answered.
+ */
+export function hasUnsupportedContent(message: WAMessage): boolean {
+  const content = unwrapMessage(message.message)
+  if (!content) return false
+  return Boolean(
+    content.locationMessage ||
+      content.liveLocationMessage ||
+      content.contactMessage ||
+      content.contactsArrayMessage ||
+      content.pollCreationMessage ||
+      content.pollCreationMessageV2 ||
+      content.pollCreationMessageV3 ||
+      content.pollCreationMessageV4 ||
+      content.pollCreationMessageV5 ||
+      content.pollCreationMessageV6 ||
+      content.eventMessage ||
+      content.groupInviteMessage ||
+      content.productMessage ||
+      content.orderMessage ||
+      content.templateMessage ||
+      content.highlyStructuredMessage ||
+      content.buttonsMessage ||
+      content.buttonsResponseMessage ||
+      content.listMessage ||
+      content.listResponseMessage ||
+      content.templateButtonReplyMessage ||
+      content.interactiveMessage ||
+      content.interactiveResponseMessage ||
+      content.paymentInviteMessage ||
+      content.stickerPackMessage,
+  )
 }
 
 const FENCE = /^\s*```/

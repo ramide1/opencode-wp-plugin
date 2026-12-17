@@ -1,6 +1,7 @@
 import { homedir } from "node:os"
 import { join } from "node:path"
 import type { PluginOptions } from "@opencode/plugin"
+import type { Language } from "./i18n"
 
 export type WhatsAppMode = "self" | "allowlist" | "public"
 
@@ -11,6 +12,7 @@ export interface ModelRefConfig {
 
 export interface WhatsAppConfig {
   readonly mode: WhatsAppMode
+  readonly language: Language
   readonly allowedNumbers: readonly string[]
   readonly authDir: string
   readonly defaultAgent?: string
@@ -26,6 +28,10 @@ export function dataDir(): string {
 
 function asMode(value: unknown): WhatsAppMode {
   return value === "allowlist" || value === "public" || value === "self" ? value : "self"
+}
+
+function asLanguage(value: unknown): Language {
+  return value === "es" ? "es" : "en"
 }
 
 function asStringArray(value: unknown): string[] {
@@ -47,6 +53,7 @@ export function parseConfig(options: PluginOptions): WhatsAppConfig {
       : join(dataDir(), "auth")
   return {
     mode: asMode(options.mode),
+    language: asLanguage(options.language),
     allowedNumbers: asStringArray(options.allowedNumbers),
     authDir,
     defaultAgent: typeof options.defaultAgent === "string" ? options.defaultAgent : undefined,

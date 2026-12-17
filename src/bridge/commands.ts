@@ -1,5 +1,6 @@
 import type { Plugin } from "@opencode/plugin"
 import type { WhatsAppConfig } from "../config"
+import { messages } from "../i18n"
 import { formatAge, formatModelPath, shortId } from "./format"
 import type { SessionStore } from "./session-store"
 
@@ -26,23 +27,6 @@ export interface CommandDeps {
   readonly status: () => string
   readonly reply: (text: string) => Promise<unknown>
 }
-
-export const HELP = [
-  "*Comandos disponibles*",
-  "/sessions [búsqueda] — listar sesiones",
-  "/use <n|id> — seleccionar sesión",
-  "/new [título] — crear sesión",
-  "/current — sesión activa",
-  "/model [provider/model] — ver o cambiar modelo",
-  "/agent [nombre] — ver o cambiar agente",
-  "/plan, /build — cambiar a modo plan/build",
-  "/stop — interrumpir el turno en curso",
-  "/compact — compactar el contexto",
-  "/status — estado de WhatsApp y de la sesión",
-  "/help — esta ayuda",
-  "",
-  "Cualquier otro texto se envía como prompt a la sesión activa.",
-].join("\n")
 
 export async function resolveActiveSession(deps: CommandDeps): Promise<string> {
   const stored = await deps.store.getActiveSessionID()
@@ -88,19 +72,21 @@ async function requireActiveSession(deps: CommandDeps): Promise<string | undefin
 }
 
 async function switchAgent(deps: CommandDeps, agentID: string): Promise<void> {
+  const text = messages(deps.config.language)
   const sessionID = await resolveActiveSession(deps)
   const agents = (await deps.ctx.agent.list()).data
   const agent = agents.find((candidate) => candidate.id === agentID)
   if (!agent) {
-    await deps.reply(`No existe el agente "${agentID}". Usá /agent para ver los disponibles.`)
+    await deps.reply(text.agentNotFound(agentID))
     return
   }
   await deps.ctx.session.switchAgent({ sessionID, agent: agent.id })
   await deps.store.setPreferredAgent(agent.id)
-  await deps.reply(`🤖 Agente activo: ${agent.name} (${agent.id})`)
+  await deps.reply(text.agentActive(agent.name, agent.id))
 }
 
 async function listSessions(deps: CommandDeps, search?: string): Promise<void> {
+  const text = messages(deps.config.language)
   const page = await deps.ctx.session.list({
     directory: deps.ctx.location.directory,
     limit: 15,
@@ -111,21 +97,22 @@ async function listSessions(deps: CommandDeps, search?: string): Promise<void> {
   await deps.store.setLastSessionList(sessions.map((session) => session.id))
 
   if (sessions.length === 0) {
-    await deps.reply("No hay sesiones. Usá /new para crear una.")
+    await deps.reply(text.noSessions)
     return
   }
 
   const active = await deps.store.getActiveSessionID()
   const lines = sessions.map((session, index) => {
-    const title = session.title ?? "(sin título)"
-    const marker = session.id === active ? " ← activa" : ""
+    const title = session.title ?? text.untitled
+    const marker = session.id === active ? text.activeMarker : ""
     return `${index + 1}. ${title} [${shortId(session.id)}] (${formatAge(session.time.updated)}${marker})`
   })
 
-  await deps.reply(`*Sesiones*\n${lines.join("\n")}\n\nUsá /use <n> para elegir.`)
+  await deps.reply(`${text.sessionsHeader}\n${lines.join("\n")}\n\n${text.sessionsHint}`)
 }
 
 async function useSession(deps: CommandDeps, argument: string): Promise<void> {
+  const text = messages(deps.config.language)
   const ids = await deps.store.getLastSessionList()
   let sessionID = /^\d+$/.test(argument) ? ids[Number(argument) - 1] : undefined
   if (!sessionID) sessionID = ids.find((id) => id.startsWith(argument))
@@ -140,41 +127,44 @@ async function useSession(deps: CommandDeps, argument: string): Promise<void> {
   }
 
   if (!sessionID) {
-    await deps.reply(`No encontré la sesión "${argument}". Usá /sessions para listarlas.`)
+    await deps.reply(text.sessionNotFound(argument))
     return
   }
 
   const info = await deps.ctx.session.get({ sessionID })
   await deps.store.setActiveSessionID(sessionID)
-  await deps.reply(`✅ Sesión activa: ${info.title ?? "(sin título)"} [${shortId(sessionID)}]`)
+  await deps.reply(text.sessionActive(info.title ?? text.untitled, shortId(sessionID)))
 }
 
 async function newSession(deps: CommandDeps, title: string): Promise<void> {
+  const text = messages(deps.config.language)
   const agent = (await deps.store.getPreferredAgent()) ?? deps.config.defaultAgent
   const model = (await deps.store.getPreferredModel()) ?? deps.config.defaultModel
   const created = await deps.ctx.session.create({
-    title: title || `WhatsApp ${new Date().toLocaleString("es")}`,
+    title: title || text.newSessionTitle(new Date().toLocaleString(deps.config.language)),
     agent,
     model,
   })
   await deps.store.setActiveSessionID(created.id)
-  await deps.reply(`🆕 Sesión creada: ${created.title ?? "(sin título)"} [${shortId(created.id)}]`)
+  await deps.reply(text.sessionCreated(created.title ?? text.untitled, shortId(created.id)))
 }
 
 async function currentSession(deps: CommandDeps): Promise<void> {
+  const text = messages(deps.config.language)
   const sessionID = await requireActiveSession(deps)
   if (!sessionID) {
-    await deps.reply("No hay sesión activa. Enviá un mensaje o usá /new.")
+    await deps.reply(text.noActiveSessionPrompt)
     return
   }
   const info = await deps.ctx.session.get({ sessionID })
-  const model = info.model ? formatModelPath(info.model) : "por defecto"
+  const model = info.model ? formatModelPath(info.model) : text.defaultLabel
   await deps.reply(
-    `📌 *${info.title ?? "(sin título)"}*\nID: ${shortId(info.id)}\nModelo: ${model}\nAgente: ${info.agent ?? "por defecto"}`,
+    text.currentSession(info.title ?? text.untitled, shortId(info.id), model, info.agent ?? text.defaultLabel),
   )
 }
 
 async function modelCommand(deps: CommandDeps, query: string): Promise<void> {
+  const text = messages(deps.config.language)
   const models = (await deps.ctx.model.list()).data.filter((model) => model.enabled)
 
   if (!query) {
@@ -182,10 +172,9 @@ async function modelCommand(deps: CommandDeps, query: string): Promise<void> {
     const lines = models
       .slice(0, 40)
       .map((model) => `• ${formatModelPath(model)}${model.name !== model.modelID ? ` (${model.name})` : ""}`)
-    const more = models.length > 40 ? `\n… y ${models.length - 40} más` : ""
-    await deps.reply(
-      `*Modelos disponibles*${current ? `\nActual por defecto: ${formatModelPath(current)}` : ""}\n${lines.join("\n")}${more}\n\nUsá /model <provider/model o nombre>.`,
-    )
+    const more = models.length > 40 ? `\n${text.moreModels(models.length - 40)}` : ""
+    const header = current ? `${text.modelsHeader}\n${text.currentDefault(formatModelPath(current))}` : text.modelsHeader
+    await deps.reply(`${header}\n${lines.join("\n")}${more}\n\n${text.modelHint}`)
     return
   }
 
@@ -201,11 +190,11 @@ async function modelCommand(deps: CommandDeps, query: string): Promise<void> {
   if (!exact) {
     await deps.reply(
       matches.length > 0
-        ? `Hay varias coincidencias:\n${matches
+        ? `${text.multipleMatches}\n${matches
             .slice(0, 15)
             .map((model) => `• ${formatModelPath(model)}`)
             .join("\n")}`
-        : `No encontré ningún modelo para "${query}".`,
+        : text.noModelFound(query),
     )
     return
   }
@@ -213,15 +202,16 @@ async function modelCommand(deps: CommandDeps, query: string): Promise<void> {
   const sessionID = await resolveActiveSession(deps)
   await deps.ctx.session.switchModel({ sessionID, model: { providerID: exact.providerID, id: exact.id } })
   await deps.store.setPreferredModel({ providerID: exact.providerID, id: exact.id })
-  await deps.reply(`🧠 Modelo cambiado a ${formatModelPath(exact)}`)
+  await deps.reply(text.modelChanged(formatModelPath(exact)))
 }
 
 async function agentCommand(deps: CommandDeps, query: string): Promise<void> {
+  const text = messages(deps.config.language)
   const agents = (await deps.ctx.agent.list()).data.filter((agent) => agent.mode !== "subagent" && !agent.hidden)
 
   if (!query) {
     await deps.reply(
-      `*Agentes disponibles*\n${agents.map((agent) => `• ${agent.id}${agent.name !== agent.id ? ` (${agent.name})` : ""}`).join("\n")}\n\nUsá /agent <id>.`,
+      `${text.agentsHeader}\n${agents.map((agent) => `• ${agent.id}${agent.name !== agent.id ? ` (${agent.name})` : ""}`).join("\n")}\n\n${text.agentHint}`,
     )
     return
   }
@@ -235,7 +225,7 @@ async function agentCommand(deps: CommandDeps, query: string): Promise<void> {
       : undefined)
 
   if (!exact) {
-    await deps.reply(`No encontré un agente único para "${query}". Usá /agent para ver la lista.`)
+    await deps.reply(text.noUniqueAgent(query))
     return
   }
 
@@ -243,19 +233,20 @@ async function agentCommand(deps: CommandDeps, query: string): Promise<void> {
 }
 
 export async function handleCommand(deps: CommandDeps, command: ParsedCommand): Promise<boolean> {
+  const text = messages(deps.config.language)
   switch (command.name) {
     case "help":
-      await deps.reply(HELP)
+      await deps.reply(text.help)
       return true
     case "status": {
       const sessionID = await requireActiveSession(deps)
       const session = sessionID
         ? await deps.ctx.session
             .get({ sessionID })
-            .then((info) => `${info.title ?? "(sin título)"} [${shortId(info.id)}]`)
-            .catch(() => "no disponible")
-        : "ninguna"
-      await deps.reply(`📡 WhatsApp: ${deps.status()}\nModo: ${deps.config.mode}\nSesión: ${session}`)
+            .then((info) => `${info.title ?? text.untitled} [${shortId(info.id)}]`)
+            .catch(() => text.sessionUnavailable)
+        : text.none
+      await deps.reply(text.statusLine(deps.status(), deps.config.mode, session))
       return true
     }
     case "sessions":
@@ -264,7 +255,7 @@ export async function handleCommand(deps: CommandDeps, command: ParsedCommand): 
     case "use": {
       const argument = command.args[0]
       if (!argument) {
-        await deps.reply("Uso: /use <número o id>. Primero /sessions.")
+        await deps.reply(text.useUsage)
         return true
       }
       await useSession(deps, argument)
@@ -291,21 +282,21 @@ export async function handleCommand(deps: CommandDeps, command: ParsedCommand): 
     case "stop": {
       const sessionID = await requireActiveSession(deps)
       if (!sessionID) {
-        await deps.reply("No hay sesión activa.")
+        await deps.reply(text.noActiveSession)
         return true
       }
       const result = await deps.ctx.session.interrupt({ sessionID, resume: false })
-      await deps.reply(result.interrupted ? "⏹️ Turno interrumpido." : "No había nada ejecutándose.")
+      await deps.reply(result.interrupted ? text.turnInterrupted : text.nothingRunning)
       return true
     }
     case "compact": {
       const sessionID = await requireActiveSession(deps)
       if (!sessionID) {
-        await deps.reply("No hay sesión activa.")
+        await deps.reply(text.noActiveSession)
         return true
       }
       await deps.ctx.session.compact({ sessionID })
-      await deps.reply("🗜️ Compactación solicitada.")
+      await deps.reply(text.compactionRequested)
       return true
     }
     default:

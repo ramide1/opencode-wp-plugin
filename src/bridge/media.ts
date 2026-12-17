@@ -1,3 +1,4 @@
+import { messages, type Language } from "../i18n"
 import type { MediaInfo } from "../util/text"
 
 /** OpenCode's prompt attachment limit (20 MB). */
@@ -57,26 +58,16 @@ export function attachmentName(media: MediaInfo, id: string): string {
   return `${media.kind}-${id}.${extension}`
 }
 
-export function defaultInstruction(media: MediaInfo): string {
-  switch (media.kind) {
-    case "image":
-      return "Describí la imagen adjunta."
-    case "sticker":
-      return "Describí el sticker adjunto."
-    case "audio":
-      return "Es un audio de WhatsApp. Transcribí o describí su contenido si podés."
-    case "video":
-      return "Describí el video adjunto."
-    case "document":
-      return "Analizá el documento adjunto."
-  }
+export function defaultInstruction(media: MediaInfo, language: Language): string {
+  return messages(language).mediaInstruction(media.kind)
 }
 
-export function unsupportedMessage(media: MediaInfo, inputs: readonly string[] | undefined): string {
-  const supported = inputs?.length ? inputs.join(", ") : "desconocidos"
-  return [
-    `El modelo actual no acepta ${mediaInputType(media)} como entrada.`,
-    `Tipos soportados: ${supported}.`,
-    "Podés cambiar de modelo con /model.",
-  ].join("\n")
+export function unsupportedMessage(
+  media: MediaInfo,
+  inputs: readonly string[] | undefined,
+  language: Language,
+): string {
+  const text = messages(language)
+  const supported = inputs?.length ? inputs.join(", ") : text.unknownInputs
+  return text.unsupportedMedia(mediaInputType(media), supported)
 }

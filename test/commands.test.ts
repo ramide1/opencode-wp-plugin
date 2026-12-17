@@ -57,16 +57,17 @@ describe("collectAssistantText", () => {
       { type: "assistant", content: [{ type: "text", text: "uno" }] },
       { type: "assistant", content: [{ type: "reasoning", text: "pensando" }, { type: "text", text: "dos" }] },
     ]
-    expect(collectAssistantText(messages)).toBe("uno\n\ndos")
+    expect(collectAssistantText(messages, "es")).toBe("uno\n\ndos")
   })
 
   test("summarizes tools when there is no text", () => {
     const messages = [{ type: "assistant", content: [{ type: "tool", name: "bash" }, { type: "tool", name: "read" }] }]
-    expect(collectAssistantText(messages)).toBe("(sin texto) Herramientas usadas: bash, read")
+    expect(collectAssistantText(messages, "es")).toBe("(sin texto) Herramientas usadas: bash, read")
+    expect(collectAssistantText(messages, "en")).toBe("(no text) Tools used: bash, read")
   })
 
   test("includes errors", () => {
     const messages = [{ type: "assistant", error: { message: "boom" }, content: [] }]
-    expect(collectAssistantText(messages)).toBe("⚠️ Error: boom")
+    expect(collectAssistantText(messages, "en")).toBe("⚠️ Error: boom")
   })
 })

@@ -9,6 +9,13 @@ describe("parseConfig", () => {
     expect(config.maxMessageLength).toBe(4000)
     expect(config.allowedNumbers).toEqual([])
     expect(config.authDir.endsWith("/auth")).toBe(true)
+    expect(config.language).toBe("en")
+  })
+
+  test("validates the language", () => {
+    expect(parseConfig({ language: "es" }).language).toBe("es")
+    expect(parseConfig({ language: "en" }).language).toBe("en")
+    expect(parseConfig({ language: "fr" }).language).toBe("en")
   })
 
   test("validates the mode", () => {

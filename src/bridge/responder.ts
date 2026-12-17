@@ -1,3 +1,5 @@
+import { messages as catalog, type Language } from "../i18n"
+
 interface AssistantContentLike {
   readonly type: string
   readonly text?: string
@@ -29,7 +31,7 @@ export function sliceTurn<T extends IdMessage>(messages: readonly T[], promptID:
 }
 
 /** Joins the assistant text produced in a turn and summarizes tools when there is no text. */
-export function collectAssistantText(messages: readonly MessageLike[]): string {
+export function collectAssistantText(messages: readonly MessageLike[], language: Language): string {
   const parts: string[] = []
   const tools = new Set<string>()
 
@@ -43,7 +45,7 @@ export function collectAssistantText(messages: readonly MessageLike[]): string {
   }
 
   if (parts.length === 0 && tools.size > 0) {
-    return `(sin texto) Herramientas usadas: ${[...tools].join(", ")}`
+    return catalog(language).toolsSummary([...tools].join(", "))
   }
 
   return parts.join("\n\n").trim()

@@ -8,6 +8,7 @@ import makeWASocket, {
   type WASocket,
 } from "@whiskeysockets/baileys"
 import pino from "pino"
+import { messages, type Language } from "../i18n"
 import { debugLog } from "../util/debug"
 import { ownIdentity, type OwnIdentity } from "../util/jid"
 import { messageTimeMs } from "../util/message"
@@ -32,19 +33,21 @@ export interface WhatsAppConnection {
 export interface ConnectionOptions {
   readonly authDir: string
   readonly qrPath: string
+  readonly language: Language
   readonly onMessage: (message: WAMessage) => void
   readonly onStatus?: (status: string) => void
 }
 
 export async function connectWhatsApp(options: ConnectionOptions): Promise<WhatsAppConnection> {
   const { state, saveCreds } = await useMultiFileAuthState(options.authDir)
+  const text = messages(options.language)
 
   let sock: WASocket | undefined
   let closed = false
   let reconnectTimer: ReturnType<typeof setTimeout> | undefined
   let attempts = 0
   let identity: OwnIdentity = ownIdentity(undefined)
-  let currentStatus = "starting"
+  let currentStatus = text.statusStarting
   let acceptFrom = Date.now() - OFFLINE_GRACE_MS
   const sentIds = new Set<string>()
   const seenIds = new Set<string>()
@@ -75,11 +78,11 @@ export async function connectWhatsApp(options: ConnectionOptions): Promise<Whats
     if (closed) return
     const delay = Math.min(1000 * 2 ** attempts, 30_000)
     attempts += 1
-    setStatus(`reconectando en ${Math.round(delay / 1000)}s`)
+    setStatus(text.statusReconnecting(Math.round(delay / 1000)))
     reconnectTimer = setTimeout(() => {
       reconnectTimer = undefined
       void open().catch((error) => {
-        console.error("[whatsapp] fallo al reconectar", error)
+        console.error("[whatsapp] reconnect failed", error)
         scheduleReconnect()
       })
     }, delay)
@@ -89,7 +92,7 @@ export async function connectWhatsApp(options: ConnectionOptions): Promise<Whats
     const { connection, lastDisconnect, qr } = update
 
     if (qr) {
-      setStatus("esperando escaneo de QR")
+      setStatus(text.statusWaitingForQr)
       debugLog("conn.qr")
       void renderQr(qr, { pngPath: options.qrPath })
     }
@@ -102,22 +105,22 @@ export async function connectWhatsApp(options: ConnectionOptions): Promise<Whats
         lid: sock?.user?.lid,
         phoneNumber: sock?.user?.phoneNumber,
       })
-      setStatus("conectado")
+      setStatus(text.statusConnected)
       debugLog("conn.open", { jids: [...identity.jids] })
-      console.log(`[whatsapp] conectado como ${[...identity.jids].join(", ") || "desconocido"}`)
+      console.log(`[whatsapp] connected as ${[...identity.jids].join(", ") || "unknown"}`)
     }
 
     if (connection === "close") {
       const code = (lastDisconnect?.error as Boom | undefined)?.output?.statusCode
       debugLog("conn.close", { code: code ?? null })
-      console.log(`[whatsapp] conexión cerrada (${code ?? "sin código"})`)
+      console.log(`[whatsapp] connection closed (${code ?? "no code"})`)
       if (closed) return
       if (code === DisconnectReason.loggedOut || code === DisconnectReason.connectionReplaced) {
         closed = true
         if (code === DisconnectReason.loggedOut) {
-          console.error(`[whatsapp] sesión cerrada desde el teléfono. Borrá ${options.authDir} y escaneá el QR de nuevo.`)
+          console.error(`[whatsapp] session closed from the phone. Delete ${options.authDir} and scan the QR again.`)
         }
-        setStatus(code === DisconnectReason.loggedOut ? "sesión cerrada (logout)" : "reemplazado por otro cliente")
+        setStatus(code === DisconnectReason.loggedOut ? text.statusLoggedOut : text.statusReplaced)
         return
       }
       scheduleReconnect()
@@ -126,7 +129,7 @@ export async function connectWhatsApp(options: ConnectionOptions): Promise<Whats
 
   const open = async (): Promise<void> => {
     if (closed) return
-    setStatus("conectando")
+    setStatus(text.statusConnecting)
     sock = makeWASocket({
       auth: state,
       logger: pino({ level: "silent" }),
@@ -175,7 +178,7 @@ export async function connectWhatsApp(options: ConnectionOptions): Promise<Whats
         try {
           options.onMessage(message)
         } catch (error) {
-          console.error("[whatsapp] error procesando mensaje entrante", error)
+          console.error("[whatsapp] error processing incoming message", error)
         }
       }
     })
@@ -197,7 +200,7 @@ export async function connectWhatsApp(options: ConnectionOptions): Promise<Whats
         return sent?.key?.id ?? undefined
       } catch (error) {
         debugLog("msg.out", { jid, ok: false, error: error instanceof Error ? error.message : String(error) })
-        console.error(`[whatsapp] no se pudo enviar a ${jid}`, error)
+        console.error(`[whatsapp] could not send to ${jid}`, error)
         return undefined
       }
     },
@@ -212,7 +215,7 @@ export async function connectWhatsApp(options: ConnectionOptions): Promise<Whats
           logger: socket.logger,
         })
       } catch (error) {
-        console.error("[whatsapp] no se pudo descargar el multimedia", error)
+        console.error("[whatsapp] could not download the media", error)
         return undefined
       }
     },
@@ -222,9 +225,9 @@ export async function connectWhatsApp(options: ConnectionOptions): Promise<Whats
       try {
         await sock?.end(undefined)
       } catch (error) {
-        console.error("[whatsapp] error cerrando la conexión", error)
+        console.error("[whatsapp] error closing the connection", error)
       }
-      setStatus("cerrado")
+      setStatus(text.statusClosed)
     },
   }
 }

@@ -50,11 +50,12 @@ folder is equivalent to your WhatsApp account session: never share it or commit 
 | Option | Default | Description |
 |---|---|---|
 | `mode` | `"self"` | `"self"` (only your own chat), `"allowlist"` (listed numbers) or `"public"` (anyone). Groups are always ignored in V1. |
+| `language` | `"en"` | Language of the bot's own replies and command output: `"en"` or `"es"`. The assistant's answers follow the model and the user's prompt. |
 | `allowedNumbers` | `[]` | Numbers allowed in `allowlist` mode, with or without `+` and spaces. |
 | `authDir` | `~/.local/share/opencode-whatsapp/auth` | Baileys credentials directory. |
 | `defaultAgent` | host agent | Initial agent for sessions created from WhatsApp. |
 | `defaultModel` | host model | `{ "providerID": "...", "id": "..." }` for sessions created from WhatsApp. |
-| `ack` | `true` | Send "⏳ Trabajando…" before each turn. |
+| `ack` | `true` | Send a short acknowledgment before each turn. |
 | `maxMessageLength` | `4000` | Maximum size of each outgoing message. |
 
 ## Commands

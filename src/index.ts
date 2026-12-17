@@ -20,6 +20,7 @@ export default Plugin.define({
       connectWhatsApp({
         authDir: config.authDir,
         qrPath: join(dataDir(), "qr.png"),
+        language: config.language,
         onMessage: (message) => {
           if (bridge) bridge.handleMessage(message)
           else pending.push(message)
@@ -38,7 +39,7 @@ export default Plugin.define({
 
     for (const message of pending.splice(0)) bridge.handleMessage(message)
 
-    console.log("[whatsapp] plugin cargado")
+    console.log("[whatsapp] plugin loaded")
 
     return async () => {
       controller.abort()

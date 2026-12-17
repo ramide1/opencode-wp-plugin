@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import { extractMedia, extractText, toWhatsAppMarkdown, unwrapMessage } from "../src/util/text"
+import { extractMedia, extractText, hasUnsupportedContent, toWhatsAppMarkdown, unwrapMessage } from "../src/util/text"
 
 describe("extractText", () => {
   test("reads extended text", () => {
@@ -75,6 +75,30 @@ describe("extractMedia", () => {
   test("returns undefined for text-only messages", () => {
     expect(extractMedia({ message: { conversation: "hola" } } as never)).toBeUndefined()
     expect(extractMedia({} as never)).toBeUndefined()
+  })
+})
+
+describe("hasUnsupportedContent", () => {
+  test("flags real content the bridge cannot handle", () => {
+    expect(hasUnsupportedContent({ message: { locationMessage: {} } } as never)).toBe(true)
+    expect(hasUnsupportedContent({ message: { contactMessage: {} } } as never)).toBe(true)
+    expect(hasUnsupportedContent({ message: { pollCreationMessage: {} } } as never)).toBe(true)
+    expect(hasUnsupportedContent({ message: { pollCreationMessageV3: {} } } as never)).toBe(true)
+  })
+
+  test("ignores control traffic", () => {
+    expect(hasUnsupportedContent({ message: { reactionMessage: {} } } as never)).toBe(false)
+    expect(hasUnsupportedContent({ message: { protocolMessage: {} } } as never)).toBe(false)
+    expect(hasUnsupportedContent({ message: { pollUpdateMessage: {} } } as never)).toBe(false)
+    expect(hasUnsupportedContent({ message: { senderKeyDistributionMessage: {} } } as never)).toBe(false)
+    expect(hasUnsupportedContent({} as never)).toBe(false)
+    expect(hasUnsupportedContent({ message: { conversation: "hola" } } as never)).toBe(false)
+  })
+
+  test("unwraps containers", () => {
+    expect(
+      hasUnsupportedContent({ message: { ephemeralMessage: { message: { locationMessage: {} } } } } as never),
+    ).toBe(true)
   })
 })
 

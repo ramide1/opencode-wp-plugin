@@ -1,4 +1,5 @@
 import type { Plugin } from "@opencode/plugin"
+import { messages, type Language, type Messages } from "../i18n"
 import { debugLog } from "../util/debug"
 
 export interface PendingPermission {
@@ -13,6 +14,7 @@ export interface PendingPermission {
 export interface PermissionRelayDeps {
   readonly ctx: Plugin.Context
   readonly signal: AbortSignal
+  readonly language: Language
   readonly send: (text: string) => Promise<unknown>
 }
 
@@ -23,26 +25,31 @@ export interface PermissionRelay {
   readonly reply: (decision: "once" | "always" | "reject") => Promise<void>
 }
 
-const DECISION_LABEL = {
-  once: "permitir una vez",
-  always: "permitir siempre",
-  reject: "rechazar",
-} as const
+function decisionLabel(text: Messages, decision: "once" | "always" | "reject"): string {
+  return decision === "once" ? text.decisionOnce : decision === "always" ? text.decisionAlways : text.decisionReject
+}
 
-function describe(permission: PendingPermission): string {
+function describe(permission: PendingPermission, text: Messages): string {
   const lines = [
-    "🔐 *Permiso solicitado*",
-    `Acción: ${permission.action}`,
-    `Recurso: ${permission.resources.join(", ") || "(sin recurso)"}`,
-    `Sesión: ${permission.sessionID}`,
+    text.permissionRequested,
+    text.permissionAction(permission.action),
+    text.permissionResource(permission.resources.join(", ") || text.noResource),
+    text.permissionSession(permission.sessionID),
   ]
-  if (permission.message) lines.push(`Detalle: ${permission.message}`)
-  lines.push("", "Respondé con:", "1 = permitir una vez", "2 = permitir siempre", "3 = rechazar")
+  if (permission.message) lines.push(text.permissionDetail(permission.message))
+  lines.push(
+    "",
+    text.permissionRespondWith,
+    `1 = ${text.decisionOnce}`,
+    `2 = ${text.decisionAlways}`,
+    `3 = ${text.decisionReject}`,
+  )
   return lines.join("\n")
 }
 
 export function createPermissionRelay(deps: PermissionRelayDeps): PermissionRelay {
   const pending: PendingPermission[] = []
+  const text = messages(deps.language)
   let loop: Promise<void> | undefined
 
   const remove = (requestID: string): PendingPermission | undefined => {
@@ -75,13 +82,13 @@ export function createPermissionRelay(deps: PermissionRelayDeps): PermissionRela
             action: data.action,
             resources: data.resources,
           })
-          await deps.send(describe(permission))
+          await deps.send(describe(permission, text))
         } else if (event.type === "permission.replied") {
           remove(event.data.requestID)
         }
       }
     } catch (error) {
-      if (!deps.signal.aborted) console.error("[whatsapp] error escuchando permisos", error)
+      if (!deps.signal.aborted) console.error("[whatsapp] error listening for permissions", error)
     }
   }
 
@@ -99,7 +106,7 @@ export function createPermissionRelay(deps: PermissionRelayDeps): PermissionRela
       // must not answer the same permission twice.
       const next = pending.shift()
       if (!next) {
-        await deps.send("No hay permisos pendientes.")
+        await deps.send(text.noPendingPermissions)
         return
       }
       try {
@@ -109,10 +116,10 @@ export function createPermissionRelay(deps: PermissionRelayDeps): PermissionRela
           decision,
         })
         debugLog("perm.reply", { requestID: next.requestID, decision })
-        await deps.send(`✅ Permiso respondido: ${DECISION_LABEL[decision]}.`)
+        await deps.send(text.permissionAnswered(decisionLabel(text, decision)))
       } catch (error) {
         pending.unshift(next)
-        await deps.send(`⚠️ No se pudo responder el permiso: ${error instanceof Error ? error.message : String(error)}`)
+        await deps.send(text.permissionReplyFailed(error instanceof Error ? error.message : String(error)))
       }
     },
   }

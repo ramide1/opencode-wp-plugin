@@ -15,13 +15,13 @@ export async function renderQr(qr: string, options: QrRenderOptions): Promise<vo
   try {
     qrcodeTerminal.generate(qr, { small: true })
   } catch (error) {
-    console.error("[whatsapp] no se pudo dibujar el QR en la terminal", error)
+    console.error("[whatsapp] could not draw the QR in the terminal", error)
   }
   try {
     await mkdir(dirname(options.pngPath), { recursive: true })
     await qrcode.toFile(options.pngPath, qr, { margin: 1, scale: 8 })
-    console.log(`[whatsapp] QR guardado en ${options.pngPath}`)
+    console.log(`[whatsapp] QR saved to ${options.pngPath}`)
   } catch (error) {
-    console.error("[whatsapp] no se pudo guardar el QR como PNG", error)
+    console.error("[whatsapp] could not save the QR as PNG", error)
   }
 }
