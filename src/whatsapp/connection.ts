@@ -1,5 +1,6 @@
 import WAWebJS from "whatsapp-web.js"
 import type { Client as WWebClient, Message as WWebMessage } from "whatsapp-web.js"
+import { join } from "node:path"
 import { messages, type Language } from "../i18n"
 import { debugLog } from "../util/debug"
 import { jidServer, normalizeJid, ownIdentity, type OwnIdentity } from "../util/jid"
@@ -7,6 +8,7 @@ import { messageTimeMs } from "../util/message"
 import type { DownloadedMedia, IncomingMessage } from "../util/text"
 import { findSystemBrowser } from "./browser"
 import { toIncomingMessage } from "./message"
+import { profileLockHolder } from "./profile-lock"
 import { renderQr } from "./qr"
 
 const { Client, LocalAuth } = WAWebJS
@@ -16,6 +18,9 @@ const { Client, LocalAuth } = WAWebJS
  * backlog, not live input. The grace absorbs small clock skew.
  */
 const OFFLINE_GRACE_MS = 30_000
+
+/** How often to check a browser profile held by another OpenCode location. */
+const PROFILE_RETRY_MS = 10_000
 
 export interface WhatsAppConnection {
   /** Sends a text message. Returns the WhatsApp message id on success. */
@@ -193,6 +198,20 @@ export async function connectWhatsApp(options: ConnectionOptions): Promise<Whats
 
   const open = async (): Promise<void> => {
     if (closed) return
+    // OpenCode loads the plugin once per location, so another instance may
+    // already drive this browser profile. Chrome rejects a second launch, so
+    // wait quietly for the lock instead of retrying it every few seconds.
+    if (profileLockHolder(join(options.authDir, "session", "SingletonLock"))) {
+      setStatus(text.statusWaitingForProfile)
+      reconnectTimer = setTimeout(() => {
+        reconnectTimer = undefined
+        void open().catch((error) => {
+          console.error("[whatsapp] reconnect failed", error)
+          scheduleReconnect()
+        })
+      }, PROFILE_RETRY_MS)
+      return
+    }
     setStatus(text.statusConnecting)
 
     const executablePath = findSystemBrowser()

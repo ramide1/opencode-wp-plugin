@@ -76,6 +76,7 @@ export interface Messages {
   readonly statusStarting: string
   readonly statusConnecting: string
   readonly statusWaitingForQr: string
+  readonly statusWaitingForProfile: string
   readonly statusConnected: string
   readonly statusReconnecting: (seconds: number) => string
   readonly statusLoggedOut: string
@@ -184,6 +185,7 @@ const en: Messages = {
   statusStarting: "starting",
   statusConnecting: "connecting",
   statusWaitingForQr: "waiting for QR scan",
+  statusWaitingForProfile: "waiting for the WhatsApp session to be free",
   statusConnected: "connected",
   statusReconnecting: (seconds) => `reconnecting in ${seconds}s`,
   statusLoggedOut: "session closed (logout)",
@@ -292,6 +294,7 @@ const es: Messages = {
   statusStarting: "iniciando",
   statusConnecting: "conectando",
   statusWaitingForQr: "esperando escaneo de QR",
+  statusWaitingForProfile: "esperando que se libere la sesión de WhatsApp",
   statusConnected: "conectado",
   statusReconnecting: (seconds) => `reconectando en ${seconds}s`,
   statusLoggedOut: "sesión cerrada (logout)",
