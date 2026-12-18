@@ -128,7 +128,14 @@ async function useSession(deps: CommandDeps, argument: string): Promise<void> {
     return
   }
 
-  const info = await deps.ctx.session.get({ sessionID })
+  let info
+  try {
+    info = await deps.ctx.session.get({ sessionID })
+  } catch {
+    // The session may have been deleted since the list was stored.
+    await deps.reply(text.sessionNotFound(argument))
+    return
+  }
   await deps.store.setActiveSessionID(sessionID)
   await deps.reply(text.sessionActive(info.title ?? text.untitled, shortId(sessionID)))
 }

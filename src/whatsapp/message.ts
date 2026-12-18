@@ -111,7 +111,8 @@ export function toIncomingMessage(message: WWebMessageLike, options: IncomingOpt
     timestampMs: messageTimeMs(message),
     text,
     media,
-    unsupported: !text && !media && UNSUPPORTED_TYPES.has(message.type ?? ""),
+    unsupported:
+      !text && !media && (UNSUPPORTED_TYPES.has(message.type ?? "") || message.hasMedia === true),
     downloadMedia: options.downloadMedia,
   }
 }

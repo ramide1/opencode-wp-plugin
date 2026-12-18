@@ -81,6 +81,12 @@ describe("toIncomingMessage", () => {
     expect(toIncomingMessage(message({ type: "chat", body: "" })).unsupported).toBe(false)
   })
 
+  test("flags media it cannot classify instead of ignoring it", () => {
+    const album = toIncomingMessage(message({ type: "album", hasMedia: true, body: "" }))
+    expect(album.media).toBeUndefined()
+    expect(album.unsupported).toBe(true)
+  })
+
   test("passes the alt JID and the media downloader through", async () => {
     const data = { data: new Uint8Array([1, 2, 3]), mime: "image/jpeg" }
     const incoming = toIncomingMessage(message({ type: "image", hasMedia: true }), {

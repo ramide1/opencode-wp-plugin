@@ -35,7 +35,14 @@ export default Plugin.define({
       connection,
       signal: controller.signal,
     })
-    bridge.start()
+    try {
+      bridge.start()
+    } catch (error) {
+      // Do not leak the acquired WhatsApp connection if setup fails.
+      bridge = undefined
+      await releaseConnection(config.authDir)
+      throw error
+    }
 
     for (const message of pending.splice(0)) bridge.handleMessage(message)
 

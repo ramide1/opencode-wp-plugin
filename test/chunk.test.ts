@@ -44,4 +44,10 @@ describe("chunkText", () => {
     const chunks = chunkText(text, 4)
     expect(chunks.length).toBeGreaterThan(0)
   })
+
+  test("never yields empty chunks with tiny limits", () => {
+    const chunks = chunkText("\n\nhola", 1)
+    expect(chunks.every((chunk) => chunk.length > 0)).toBe(true)
+    expect(chunks.join("")).toContain("hola")
+  })
 })

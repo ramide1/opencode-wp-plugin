@@ -33,6 +33,10 @@ describe("parseConfig", () => {
     expect(parseConfig({ maxMessageLength: Number.NaN }).maxMessageLength).toBe(4000)
     expect(parseConfig({ maxMessageLength: -5 }).maxMessageLength).toBe(4000)
     expect(parseConfig({ maxMessageLength: 1000 }).maxMessageLength).toBe(1000)
+    // A fraction below 1 must not become 0 (chunking would fail).
+    expect(parseConfig({ maxMessageLength: 0.5 }).maxMessageLength).toBe(1)
+    // WhatsApp rejects very long messages.
+    expect(parseConfig({ maxMessageLength: 1_000_000 }).maxMessageLength).toBe(65_536)
   })
 
   test("parses model and allowed numbers", () => {

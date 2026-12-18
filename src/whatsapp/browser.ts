@@ -15,11 +15,12 @@ const BROWSER_NAMES = [
   "brave",
 ]
 
-const ABSOLUTE_CANDIDATES = [
-  // macOS
+const DARWIN_CANDIDATES = [
   "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
   "/Applications/Brave Browser.app/Contents/MacOS/Brave Browser",
-  // Windows
+]
+
+const WINDOWS_CANDIDATES = [
   "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe",
   "C:\\Program Files\\BraveSoftware\\Brave-Browser\\Application\\brave.exe",
 ]
@@ -29,16 +30,23 @@ const ABSOLUTE_CANDIDATES = [
  * overrides the search with an explicit executable path. Returns undefined
  * when there is none, in which case Puppeteer falls back to its own browser.
  */
-export function findSystemBrowser(env: NodeJS.ProcessEnv = process.env): string | undefined {
+export function findSystemBrowser(
+  env: NodeJS.ProcessEnv = process.env,
+  platform: NodeJS.Platform = process.platform,
+  exists: (path: string) => boolean = existsSync,
+): string | undefined {
   const override = env.OPENCODE_WHATSAPP_BROWSER
-  if (override) return existsSync(override) ? override : undefined
+  if (override) return exists(override) ? override : undefined
 
+  const extension = platform === "win32" ? ".exe" : ""
   const dirs = (env.PATH ?? "").split(delimiter).filter(Boolean)
   for (const name of BROWSER_NAMES) {
     for (const dir of dirs) {
-      const candidate = join(dir, name)
-      if (existsSync(candidate)) return candidate
+      const candidate = join(dir, `${name}${extension}`)
+      if (exists(candidate)) return candidate
     }
   }
-  return ABSOLUTE_CANDIDATES.find((candidate) => existsSync(candidate))
+
+  const absolute = platform === "darwin" ? DARWIN_CANDIDATES : platform === "win32" ? WINDOWS_CANDIDATES : []
+  return absolute.find((candidate) => exists(candidate))
 }

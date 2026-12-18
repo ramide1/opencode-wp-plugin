@@ -46,7 +46,13 @@ function asModel(value: unknown): ModelRefConfig | undefined {
 }
 
 export function parseConfig(options: PluginOptions): WhatsAppConfig {
-  const maxMessageLength = options.maxMessageLength
+  const rawLength = options.maxMessageLength
+  // WhatsApp rejects very long texts, and a length below 1 would make every
+  // chunking call fail.
+  const maxMessageLength =
+    typeof rawLength === "number" && Number.isFinite(rawLength) && rawLength > 0
+      ? Math.min(65_536, Math.max(1, Math.floor(rawLength)))
+      : 4000
   const authDir =
     typeof options.authDir === "string" && options.authDir.trim().length > 0
       ? options.authDir.trim()
@@ -59,9 +65,6 @@ export function parseConfig(options: PluginOptions): WhatsAppConfig {
     defaultAgent: typeof options.defaultAgent === "string" ? options.defaultAgent : undefined,
     defaultModel: asModel(options.defaultModel),
     ack: options.ack !== false,
-    maxMessageLength:
-      typeof maxMessageLength === "number" && Number.isFinite(maxMessageLength) && maxMessageLength > 0
-        ? Math.floor(maxMessageLength)
-        : 4000,
+    maxMessageLength,
   }
 }

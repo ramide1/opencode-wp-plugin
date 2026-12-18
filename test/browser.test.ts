@@ -32,10 +32,18 @@ describe("findSystemBrowser", () => {
     const dir = tempDir()
     const brave = join(dir, "brave")
     writeFileSync(brave, "")
-    expect(findSystemBrowser({ PATH: `/nonexistent:${dir}` })).toBe(brave)
+    expect(findSystemBrowser({ PATH: `/nonexistent:${dir}` }, "linux")).toBe(brave)
   })
 
   test("returns undefined when nothing is installed", () => {
-    expect(findSystemBrowser({ PATH: "/nonexistent" })).toBeUndefined()
+    expect(findSystemBrowser({ PATH: "/nonexistent" }, "linux")).toBeUndefined()
+  })
+
+  test("uses the platform's absolute locations", () => {
+    const chrome = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
+    const exists = (path: string) => path === chrome
+    const env = { PATH: "/nonexistent" }
+    expect(findSystemBrowser(env, "darwin", exists)).toBe(chrome)
+    expect(findSystemBrowser(env, "linux", exists)).toBeUndefined()
   })
 })

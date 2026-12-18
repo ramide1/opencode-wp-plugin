@@ -45,9 +45,9 @@ export async function connectWhatsApp(options: ConnectionOptions): Promise<Whats
   let acceptFrom = Date.now() - OFFLINE_GRACE_MS
   const sentIds = new Set<string>()
   const seenIds = new Set<string>()
-  /** Bodies of messages being sent right now, before their id is known. */
-  const pendingOutgoing = new Map<string, number>()
-  const lidCache = new Map<string, string | undefined>()
+  /** Sends that have not settled yet, so their echo can be recognized. */
+  const inFlight = new Set<Promise<unknown>>()
+  const lidCache = new Map<string, string>()
 
   const setStatus = (status: string) => {
     currentStatus = status
@@ -83,7 +83,9 @@ export async function connectWhatsApp(options: ConnectionOptions): Promise<Whats
   }
 
   const scheduleReconnect = () => {
-    if (closed) return
+    // A second disconnect event must not open a second client over the same
+    // browser profile.
+    if (closed || reconnectTimer) return
     const delay = Math.min(1000 * 2 ** attempts, 30_000)
     attempts += 1
     setStatus(text.statusReconnecting(Math.round(delay / 1000)))
@@ -105,7 +107,8 @@ export async function connectWhatsApp(options: ConnectionOptions): Promise<Whats
   const resolveAlt = async (jid: string | undefined): Promise<string | undefined> => {
     const normalized = normalizeJid(jid)
     if (!normalized || jidServer(normalized) !== "lid") return undefined
-    if (lidCache.has(normalized)) return lidCache.get(normalized)
+    const cached = lidCache.get(normalized)
+    if (cached) return cached
     let phone: string | undefined
     try {
       const pairs = await client?.getContactLidAndPhone([normalized])
@@ -113,7 +116,14 @@ export async function connectWhatsApp(options: ConnectionOptions): Promise<Whats
     } catch (error) {
       debugLog("conn.lid-lookup-failed", { jid: normalized, error: String(error) })
     }
-    lidCache.set(normalized, phone)
+    // Only remember successful lookups: a transient failure should retry.
+    if (phone) {
+      lidCache.set(normalized, phone)
+      if (lidCache.size > 500) {
+        const oldest = lidCache.keys().next().value
+        if (oldest) lidCache.delete(oldest)
+      }
+    }
     return phone
   }
 
@@ -131,14 +141,12 @@ export async function connectWhatsApp(options: ConnectionOptions): Promise<Whats
     }
 
     // Our own outgoing message can reach the event before sendMessage
-    // resolves and its id is remembered. Match it by body while pending; only
-    // for web-device messages, so a phone message is never swallowed.
-    if (fromMe && message.body && message.deviceType === "web") {
-      const pending = pendingOutgoing.get(message.body)
-      if (pending) {
-        if (pending > 1) pendingOutgoing.set(message.body, pending - 1)
-        else pendingOutgoing.delete(message.body)
-        debugLog("msg.in", { ...meta, result: "own-pending" })
+    // resolves and its id is remembered. Wait for the in-flight sends and
+    // check again by id: matching by body could swallow a user message.
+    if (fromMe && id && !sentIds.has(id) && inFlight.size > 0) {
+      await Promise.allSettled([...inFlight])
+      if (sentIds.has(id)) {
+        debugLog("msg.in", { ...meta, result: "own" })
         return
       }
     }
@@ -253,13 +261,20 @@ export async function connectWhatsApp(options: ConnectionOptions): Promise<Whats
     })
 
     current.on("message_create", (message: WWebMessage) => {
-      void handleMessage(message)
+      void handleMessage(message).catch((error) => console.error("[whatsapp] error handling message", error))
     })
 
     await current.initialize()
   }
 
-  await open()
+  try {
+    await open()
+  } catch (error) {
+    // A transient page load or browser failure must not take down the whole
+    // plugin: keep the connection object and retry in the background.
+    console.error("[whatsapp] could not start the client", error)
+    scheduleReconnect()
+  }
 
   return {
     sendText: async (jid, text) => {
@@ -268,21 +283,26 @@ export async function connectWhatsApp(options: ConnectionOptions): Promise<Whats
         debugLog("msg.out", { jid, ok: false, reason: "no-client" })
         return undefined
       }
-      pendingOutgoing.set(text, (pendingOutgoing.get(text) ?? 0) + 1)
+      // The id is remembered before this promise settles, so a message event
+      // waiting on it can always recognize the echo.
+      const sending = (async (): Promise<string | undefined> => {
+        try {
+          const sent = await current.sendMessage(jid, text)
+          const id = sent?.id?._serialized
+          rememberSent(id)
+          debugLog("msg.out", { jid, ok: Boolean(id), id: id ?? null })
+          return id
+        } catch (error) {
+          debugLog("msg.out", { jid, ok: false, error: error instanceof Error ? error.message : String(error) })
+          console.error(`[whatsapp] could not send to ${jid}`, error)
+          return undefined
+        }
+      })()
+      inFlight.add(sending)
       try {
-        const sent = await current.sendMessage(jid, text)
-        const id = sent?.id?._serialized
-        rememberSent(id)
-        debugLog("msg.out", { jid, ok: Boolean(id), id: id ?? null })
-        return id
-      } catch (error) {
-        debugLog("msg.out", { jid, ok: false, error: error instanceof Error ? error.message : String(error) })
-        console.error(`[whatsapp] could not send to ${jid}`, error)
-        return undefined
+        return await sending
       } finally {
-        const count = pendingOutgoing.get(text) ?? 0
-        if (count <= 1) pendingOutgoing.delete(text)
-        else pendingOutgoing.set(text, count - 1)
+        inFlight.delete(sending)
       }
     },
     status: () => currentStatus,

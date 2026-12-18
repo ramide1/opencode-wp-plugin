@@ -20,7 +20,7 @@ export function chunkText(text: string, limit = 4000): string[] {
   while (rest.length > limit) {
     const before = rest.length
     let cut = rest.lastIndexOf("\n", limit)
-    if (cut < Math.floor(limit / 2)) cut = limit
+    if (cut < Math.max(1, Math.floor(limit / 2))) cut = limit
 
     let chunk = rest.slice(0, cut)
     rest = rest.slice(cut)
