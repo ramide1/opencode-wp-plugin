@@ -3,22 +3,22 @@ import { messageTimeMs, toNumber } from "../src/util/message"
 
 describe("messageTimeMs", () => {
   test("reads numeric seconds", () => {
-    expect(messageTimeMs({ messageTimestamp: 1_700_000_000 })).toBe(1_700_000_000_000)
+    expect(messageTimeMs({ timestamp: 1_700_000_000 })).toBe(1_700_000_000_000)
   })
 
   test("reads strings", () => {
-    expect(messageTimeMs({ messageTimestamp: "1700000000" })).toBe(1_700_000_000_000)
+    expect(messageTimeMs({ timestamp: "1700000000" })).toBe(1_700_000_000_000)
   })
 
   test("reads Long-like objects", () => {
-    expect(messageTimeMs({ messageTimestamp: { toString: () => "1700000000" } })).toBe(1_700_000_000_000)
+    expect(messageTimeMs({ timestamp: { toString: () => "1700000000" } })).toBe(1_700_000_000_000)
   })
 
   test("ignores missing or invalid values", () => {
     expect(messageTimeMs({})).toBeUndefined()
-    expect(messageTimeMs({ messageTimestamp: null })).toBeUndefined()
-    expect(messageTimeMs({ messageTimestamp: {} })).toBeUndefined()
-    expect(messageTimeMs({ messageTimestamp: "no-es-fecha" })).toBeUndefined()
+    expect(messageTimeMs({ timestamp: null })).toBeUndefined()
+    expect(messageTimeMs({ timestamp: {} })).toBeUndefined()
+    expect(messageTimeMs({ timestamp: "no-es-fecha" })).toBeUndefined()
   })
 })
 

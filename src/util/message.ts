@@ -16,14 +16,14 @@ export function toNumber(value: unknown): number | undefined {
 }
 
 export interface TimestampedMessage {
-  readonly messageTimestamp?: unknown
+  readonly timestamp?: unknown
 }
 
 /**
- * WhatsApp timestamps are in seconds (usually a protobuf Long). Returns
- * milliseconds, or undefined when the value is missing or invalid.
+ * WhatsApp timestamps are in seconds. Returns milliseconds, or undefined
+ * when the value is missing or invalid.
  */
 export function messageTimeMs(message: TimestampedMessage): number | undefined {
-  const seconds = toNumber(message.messageTimestamp)
+  const seconds = toNumber(message.timestamp)
   return seconds === undefined ? undefined : seconds * 1000
 }

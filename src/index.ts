@@ -1,9 +1,9 @@
 import { join } from "node:path"
 import { Plugin } from "@opencode/plugin"
-import type { WAMessage } from "@whiskeysockets/baileys"
 import type { Bridge } from "./bridge/bridge"
 import { createBridge } from "./bridge/bridge"
 import { dataDir, parseConfig } from "./config"
+import type { IncomingMessage } from "./util/text"
 import { connectWhatsApp } from "./whatsapp/connection"
 import { acquireConnection, releaseConnection } from "./whatsapp/singleton"
 
@@ -13,7 +13,7 @@ export default Plugin.define({
     const config = parseConfig(ctx.options)
     const controller = new AbortController()
 
-    const pending: WAMessage[] = []
+    const pending: IncomingMessage[] = []
     let bridge: Bridge | undefined
 
     const connection = await acquireConnection(config.authDir, () =>

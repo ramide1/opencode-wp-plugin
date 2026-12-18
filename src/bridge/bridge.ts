@@ -1,17 +1,10 @@
 import type { Plugin } from "@opencode/plugin"
-import type { WAMessage } from "@whiskeysockets/baileys"
 import type { WhatsAppConfig } from "../config"
 import { messages } from "../i18n"
 import { chunkText } from "../util/chunk"
 import { debugLog } from "../util/debug"
 import { isAuthorizedSender, type OwnIdentity } from "../util/jid"
-import {
-  extractMedia,
-  extractText,
-  hasUnsupportedContent,
-  toWhatsAppMarkdown,
-  type MediaInfo,
-} from "../util/text"
+import { toWhatsAppMarkdown, type IncomingMessage, type MediaInfo } from "../util/text"
 import { handleCommand, parseCommand, resolveActiveSession, type CommandDeps } from "./commands"
 import {
   MAX_ATTACHMENT_BYTES,
@@ -27,7 +20,6 @@ import { createSessionStore } from "./session-store"
 
 export interface ConnectionLike {
   readonly sendText: (jid: string, text: string) => Promise<string | undefined>
-  readonly downloadMedia: (message: WAMessage) => Promise<Buffer | undefined>
   readonly ownIdentity: () => OwnIdentity
   readonly status: () => string
 }
@@ -40,7 +32,7 @@ export interface BridgeDeps {
 }
 
 export interface Bridge {
-  readonly handleMessage: (message: WAMessage) => void
+  readonly handleMessage: (message: IncomingMessage) => void
   readonly start: () => void
   readonly stop: () => Promise<void>
 }
@@ -171,7 +163,7 @@ export function createBridge(deps: BridgeDeps): Bridge {
     await executeTurn(sessionID, text)
   }
 
-  const runMedia = async (media: MediaInfo, message: WAMessage, caption: string | undefined): Promise<void> => {
+  const runMedia = async (media: MediaInfo, message: IncomingMessage, caption: string | undefined): Promise<void> => {
     const sessionID = await resolveActiveSession(commandDeps)
 
     const inputs = await modelInputs(sessionID)
@@ -186,27 +178,28 @@ export function createBridge(deps: BridgeDeps): Bridge {
       return
     }
 
-    const data = await deps.connection.downloadMedia(message)
-    if (!data) {
+    const downloaded = await message.downloadMedia?.()
+    if (!downloaded) {
       await reply(t.downloadFailed)
       return
     }
-    if (data.length > MAX_ATTACHMENT_BYTES) {
-      await reply(t.fileTooLarge((data.length / 1024 / 1024).toFixed(1)))
+    if (downloaded.data.length > MAX_ATTACHMENT_BYTES) {
+      await reply(t.fileTooLarge((downloaded.data.length / 1024 / 1024).toFixed(1)))
       return
     }
 
-    const id = message.key.id ?? Date.now().toString()
+    const effective: MediaInfo = { ...media, mime: downloaded.mime, fileName: downloaded.fileName ?? media.fileName }
+    const id = message.id ?? Date.now().toString()
     const file: PromptFile = {
-      uri: toDataUrl(media.mime, data),
+      uri: toDataUrl(effective.mime, downloaded.data),
       source: { type: "inline" },
-      name: attachmentName(media, id),
-      description: t.attachmentDescription(media.kind, media.mime),
+      name: attachmentName(effective, id),
+      description: t.attachmentDescription(effective.kind, effective.mime),
     }
-    await executeTurn(sessionID, caption?.trim() || defaultInstruction(media, deps.config.language), [file])
+    await executeTurn(sessionID, caption?.trim() || defaultInstruction(effective, deps.config.language), [file])
   }
 
-  const handleMessage = (message: WAMessage): void => {
+  const handleMessage = (message: IncomingMessage): void => {
     const key = message.key
     if (!key) return
     const authorized = isAuthorizedSender(key, deps.connection.ownIdentity(), deps.config)
@@ -220,12 +213,12 @@ export function createBridge(deps: BridgeDeps): Bridge {
 
     if (key.remoteJid) lastChatJid = key.remoteJid
 
-    const text = extractText(message)
-    const media = extractMedia(message)
+    const text = message.text
+    const media = message.media
     if (!text && !media) {
       // Reactions, deletes, votes and other control traffic have no content to
       // process: answering them would spam the chat with "unsupported".
-      if (hasUnsupportedContent(message)) void reply(t.unsupportedMessageType)
+      if (message.unsupported) void reply(t.unsupportedMessageType)
       return
     }
 

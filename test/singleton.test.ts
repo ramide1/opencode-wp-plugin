@@ -5,7 +5,6 @@ import { acquireConnection, releaseConnection } from "../src/whatsapp/singleton"
 function fakeConnection(close: () => Promise<void> = async () => {}): WhatsAppConnection {
   return {
     sendText: async () => undefined,
-    downloadMedia: async () => undefined,
     status: () => "fake",
     ownIdentity: () => ({ jids: new Set<string>(), numbers: new Set<string>() }),
     close,
