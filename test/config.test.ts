@@ -47,4 +47,13 @@ describe("parseConfig", () => {
     expect(config.allowedNumbers).toEqual(["+54 9 11 5555-5555"])
     expect(config.defaultModel).toEqual({ providerID: "anthropic", id: "claude" })
   })
+
+  test("rejects an incomplete model or agent", () => {
+    // An empty provider/model would make session creation fail later.
+    expect(parseConfig({ defaultModel: { providerID: "", id: "claude" } }).defaultModel).toBeUndefined()
+    expect(parseConfig({ defaultModel: { providerID: "anthropic", id: "  " } }).defaultModel).toBeUndefined()
+    expect(parseConfig({ defaultModel: "anthropic/claude" }).defaultModel).toBeUndefined()
+    expect(parseConfig({ defaultAgent: "   " }).defaultAgent).toBeUndefined()
+    expect(parseConfig({ defaultAgent: " build " }).defaultAgent).toBe("build")
+  })
 })

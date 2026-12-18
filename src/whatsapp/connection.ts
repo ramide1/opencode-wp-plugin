@@ -208,7 +208,13 @@ export async function connectWhatsApp(options: ConnectionOptions): Promise<Whats
     })
     client = current
 
+    // Events from a client that has already been replaced must not touch the
+    // shared state: a late "disconnected" from the old one would schedule a
+    // reconnect over the healthy new client.
+    const isCurrent = () => client === current
+
     current.on("qr", (qr: string) => {
+      if (!isCurrent()) return
       setStatus(text.statusWaitingForQr)
       debugLog("conn.qr")
       void renderQr(qr, { pngPath: options.qrPath }).catch((error) =>
@@ -217,6 +223,7 @@ export async function connectWhatsApp(options: ConnectionOptions): Promise<Whats
     })
 
     current.on("ready", () => {
+      if (!isCurrent()) return
       void (async () => {
         attempts = 0
         acceptFrom = Date.now() - OFFLINE_GRACE_MS
@@ -229,14 +236,16 @@ export async function connectWhatsApp(options: ConnectionOptions): Promise<Whats
             // Without the lookup we still know the wid itself.
           }
         }
+        if (!isCurrent()) return
         identity = ownIdentity({ id: pair?.pn ?? wid, lid: pair?.lid, phoneNumber: pair?.pn })
         setStatus(text.statusConnected)
         debugLog("conn.open", { jids: [...identity.jids] })
         console.log(`[whatsapp] connected as ${[...identity.jids].join(", ") || "unknown"}`)
-      })()
+      })().catch((error) => console.error("[whatsapp] error preparing the connection", error))
     })
 
     current.on("auth_failure", (reason: string) => {
+      if (!isCurrent()) return
       debugLog("conn.auth-failure", { reason })
       console.error(`[whatsapp] authentication failed: ${reason}`)
       closed = true
@@ -244,6 +253,7 @@ export async function connectWhatsApp(options: ConnectionOptions): Promise<Whats
     })
 
     current.on("disconnected", (reason: string) => {
+      if (!isCurrent()) return
       debugLog("conn.close", { code: reason ?? null })
       console.log(`[whatsapp] connection closed (${reason ?? "no reason"})`)
       if (closed) return
@@ -261,6 +271,7 @@ export async function connectWhatsApp(options: ConnectionOptions): Promise<Whats
     })
 
     current.on("message_create", (message: WWebMessage) => {
+      if (!isCurrent()) return
       void handleMessage(message).catch((error) => console.error("[whatsapp] error handling message", error))
     })
 

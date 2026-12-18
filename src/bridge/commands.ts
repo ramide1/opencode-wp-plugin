@@ -74,13 +74,14 @@ async function requireActiveSession(deps: CommandDeps): Promise<string | undefin
 
 async function switchAgent(deps: CommandDeps, agentID: string): Promise<void> {
   const text = messages(deps.config.language)
-  const sessionID = await resolveActiveSession(deps)
   const agents = (await deps.ctx.agent.list()).data
   const agent = agents.find((candidate) => candidate.id === agentID)
   if (!agent) {
+    // Resolve (and possibly create) a session only when the switch can happen.
     await deps.reply(text.agentNotFound(agentID))
     return
   }
+  const sessionID = await resolveActiveSession(deps)
   await deps.ctx.session.switchAgent({ sessionID, agent: agent.id })
   await deps.store.setPreferredAgent(agent.id)
   await deps.reply(text.agentActive(agent.name, agent.id))

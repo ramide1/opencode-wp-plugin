@@ -19,7 +19,6 @@ export interface WWebMessageLike {
   readonly body?: string
   readonly type?: string
   readonly hasMedia?: boolean
-  readonly isStatus?: boolean
   readonly rawData?: {
     readonly mimetype?: string
     readonly filename?: string

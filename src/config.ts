@@ -41,8 +41,10 @@ function asStringArray(value: unknown): string[] {
 function asModel(value: unknown): ModelRefConfig | undefined {
   if (!value || typeof value !== "object") return undefined
   const record = value as Record<string, unknown>
-  if (typeof record.providerID !== "string" || typeof record.id !== "string") return undefined
-  return { providerID: record.providerID, id: record.id }
+  const providerID = typeof record.providerID === "string" ? record.providerID.trim() : ""
+  const id = typeof record.id === "string" ? record.id.trim() : ""
+  if (!providerID || !id) return undefined
+  return { providerID, id }
 }
 
 export function parseConfig(options: PluginOptions): WhatsAppConfig {
@@ -62,7 +64,10 @@ export function parseConfig(options: PluginOptions): WhatsAppConfig {
     language: asLanguage(options.language),
     allowedNumbers: asStringArray(options.allowedNumbers),
     authDir,
-    defaultAgent: typeof options.defaultAgent === "string" ? options.defaultAgent : undefined,
+    defaultAgent:
+      typeof options.defaultAgent === "string" && options.defaultAgent.trim()
+        ? options.defaultAgent.trim()
+        : undefined,
     defaultModel: asModel(options.defaultModel),
     ack: options.ack !== false,
     maxMessageLength,
